@@ -6,7 +6,7 @@ import { env, loadSettings, saveSettings, describeSettings, getMeta, setMeta, ru
 import { computeStats, ruleInsights, insightsPrompt, parseBullets } from './insights.js';
 import { checkText, fixPrompt } from './compliance.js';
 import { TRACKS, LESSONS, RELEASES, MANUAL, publicContent, searchLessons, manualMarkdown } from './guide-content.js';
-import { MANAGER_TAG, weeklyDue, morningDue, managerContext, managerPrompt, cleanPlan, morningBrief, weeklyMessage } from './manager.js';
+import { MANAGER_TAG, MANAGER_SIGNATURE, MANAGER_AVATAR, weeklyDue, morningDue, managerContext, managerPrompt, cleanPlan, morningBrief, weeklyMessage } from './manager.js';
 
 const SCHEMA = {
   campaigns: { name: 's', goal: 's', audience: 's', channels: 'a', budget: 'n', target: 'n', start: 's', end: 's', message: 's', spent: 'n', status: 's', fbCampaign: 's', impressions: 'n', clicks: 'n', order: 'n' },
@@ -127,9 +127,17 @@ const connectors = () => ({
 async function getJson(url) {
   return (await ext(url, {})).json();
 }
-async function sendEmail(to, subject, text) {
+async function sendEmail(to, subject, text, html = '') {
   if (!connectors().email) throw new Error('האימייל לא מוגדר');
-  return postJson(env('RESEND_API_URL') || 'https://api.resend.com/emails', { from: env('EMAIL_FROM'), to: [to], subject, text }, { authorization: 'Bearer ' + env('RESEND_API_KEY') });
+  return postJson(env('RESEND_API_URL') || 'https://api.resend.com/emails', { from: env('EMAIL_FROM'), to: [to], subject, text, ...(html ? { html } : {}) }, { authorization: 'Bearer ' + env('RESEND_API_KEY') });
+}
+const escHtml = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+// Gal's e-mail: her face and name at the top, then the same text as the Telegram message.
+function managerMailHtml(text) {
+  const img = siteBase() ? `<td style="width:64px;padding:0 0 0 12px"><img src="${escHtml(siteBase() + MANAGER_AVATAR)}" width="56" height="56" alt="גל" style="display:block;border-radius:50%"></td>` : '';
+  return `<div dir="rtl" style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#2b2622;max-width:560px">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px"><tr>${img}<td><b style="font-size:17px">גל</b><br><span style="font-size:13px;color:#9A6A2F">מנהלת השיווק · Tizon Marketing</span></td></tr></table>
+${text.split('\n').map(l => l ? `<p style="margin:4px 0">${escHtml(l)}</p>` : '<br>').join('')}</div>`;
 }
 // Israeli-friendly click-to-chat link from a phone number.
 function waLink(phone) {
@@ -153,7 +161,7 @@ const EVENT_TEXT = {
   'workspace.create': e => `נוצרה סביבת עבודה "${e.label}"`, 'access.update': e => `עודכנו הרשאות של ${e.label}`, 'user.create': e => `נוסף איש צוות ${e.label}`, 'user.remove': e => `הוסר איש צוות ${e.label}`, 'user.password': e => `אופסה סיסמה של ${e.label}`, 'user.role': e => `שונה תפקיד של ${e.label} ל${e.role === 'admin' ? 'מנהל' : 'חבר צוות'}`,
   'patients.create': () => 'נוסף מטופל', 'patients.update': () => 'עודכנו פרטי מטופל', 'patients.delete': () => 'נמחק מטופל וכל הנתונים שלו', 'care.entry': e => `נרשמה רשומת ליווי (${e.kind})`, 'care.link': e => (e.revoked ? 'בוטל קישור ליווי למטופל' : 'נוצר קישור ליווי למטופל'), 'care.patient': e => `מטופל שלח ${e.kind === 'question' ? 'שאלה' : 'עדכון'}`,
   'ideas.create': e => `נוספה הצעת יעול: "${e.label}"`, 'ideas.status': e => `הצעת יעול "${e.label}" עברה ל-${e.status}`, 'ideas.delete': e => `נמחקה הצעת יעול "${e.label}"`,
-  'manager.week': e => `מנהל השיווק הכין תוכנית שבועית ו-${e.count || 0} טיוטות`,
+  'manager.week': e => `גל, מנהלת השיווק, הכינה תוכנית שבועית ו-${e.count || 0} טיוטות`,
   'knowledge.add': e => `נרשם ${e.kind === 'need' ? 'צורך' : e.kind === 'decision' ? 'החלטה' : 'הערה'}: "${e.label}"`, 'academy.lesson': e => `הושלם שיעור "${e.label}" (${e.score}%)`
 };
 const describeEvent = e => (e.type.startsWith('ai.') ? `שימוש ב-AI (${e.type.slice(3)})` : (EVENT_TEXT[e.type]?.(e) || e.type));
@@ -317,9 +325,12 @@ async function publish(post, campaign, loadMedia) {
   }
   return null;
 }
-async function notify(text, event = 'notify', data = {}) {
+// from: a picture of who is talking (a worker's face, a path on the site): Telegram shows it small above the text, as a
+// link preview, so the message stays one message with no length limit. Without a site address, the text alone.
+async function notify(text, event = 'notify', data = {}, from = '') {
   const c = connectors();
-  try { if (c.tgNotify) await postJson(tgApi('sendMessage'), { chat_id: notifyChat(), text }); } catch (e) { console.error('notify telegram:', e.message); }
+  const pic = from && siteBase() ? siteBase() + from : '';
+  try { if (c.tgNotify) await postJson(tgApi('sendMessage'), { chat_id: notifyChat(), text, ...(pic ? { link_preview_options: { url: pic, prefer_small_media: true, show_above_text: true } } : {}) }); } catch (e) { console.error('notify telegram:', e.message); }
   try { if (c.webhook) await postJson(env('PUBLISH_WEBHOOK_URL'), { event, text, ...data }); } catch (e) { console.error('notify webhook:', e.message); }
 }
 
@@ -585,7 +596,7 @@ export function createApp(store, opts = {}) {
       await setMeta(S, { managerMorning: today });
       const [leads, posts] = await Promise.all([S.list('leads'), S.list('posts')]);
       const b = morningBrief({ leads, posts, today, waLink, appUrl: siteBase() ? siteBase() + '/app/' : '' });
-      if (b) await notify(b.text, 'manager.morning', { due: b.due, waiting: b.waiting, drafts: b.drafts });
+      if (b) await notify(b.text, 'manager.morning', { due: b.due, waiting: b.waiting, drafts: b.drafts }, MANAGER_AVATAR);
     }
     if (weeklyDue(meta, today, israelWeekday(now), hour)) {
       await setMeta(S, { managerWeek: today });
@@ -820,7 +831,7 @@ ${events.map(e => `- ${describeEvent(e)}`).join('\n') || '(אין)'}
         }
         const id = uid();
         await S.put('posts', id, pick('posts', { campaign: x.campaign, channel: x.channel, text, topic: x.topic, pillar: MANAGER_TAG, status: 'טיוטה',
-          error: risk.level === 'high' ? 'מנהל השיווק: הניסוח עלול להיחשב הבטחה רפואית, תקנו לפני אישור' : '',
+          error: risk.level === 'high' ? 'גל: הניסוח עלול להיחשב הבטחה רפואית, תקנו לפני אישור' : '',
           at: new Date(Date.parse(addDays(today, x.day + 1) + 'T08:00:00Z')).toISOString() }));
         ids.push(id);
       }
@@ -829,9 +840,9 @@ ${events.map(e => `- ${describeEvent(e)}`).join('\n') || '(אין)'}
       await logEvent(S, null, 'manager.week', { count: ids.length });
       const appUrl = siteBase() ? siteBase() + '/app/' : '';
       const text = weeklyMessage({ ...plan, created: ids.length, ai, aiError, appUrl });
-      await notify(text, 'manager.week', { drafts: ids.length });
+      await notify(text, 'manager.week', { drafts: ids.length }, MANAGER_AVATAR);
       const c = connectors();
-      if (c.email && env('OWNER_EMAIL')) await sendEmail(env('OWNER_EMAIL'), 'מנהל השיווק: התוכנית לשבוע', text).catch(e => console.error('manager email:', e.message));
+      if (c.email && env('OWNER_EMAIL')) await sendEmail(env('OWNER_EMAIL'), `${MANAGER_SIGNATURE}: התוכנית לשבוע`, text, managerMailHtml(text)).catch(e => console.error('manager email:', e.message));
       return { ...rec, created: ids.length };
     },
     async insights(S) {
