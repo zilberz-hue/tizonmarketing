@@ -9,7 +9,7 @@ function setupItems() {
     const g = groups.find(x => x.id === id); if (!g) return null;
     return { id, essential, title: g.title, desc: g.desc, done: !!setupGroupDone(g), group: id };
   }).filter(Boolean);
-  items.unshift({ id: 'pw', essential: true, title: '🔑 החלפת סיסמת המנהל', desc: 'סיסמה חזקה משלכם, ואחר כך הסרת ADMIN_PASSWORD מהגדרות Netlify.', done: !!db.checklist?.s1, group: '' });
+  items.unshift({ id: 'pw', essential: true, title: '🔑 החלפת סיסמת המנהל', desc: 'סיסמה חזקה משלכם, ואחר כך הסרת ADMIN_PASSWORD מהגדרות Netlify.', done: !!(me?.pwChanged || db.checklist?.s1), group: '' });
   return items;
 }
 

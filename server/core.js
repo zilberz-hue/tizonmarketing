@@ -946,7 +946,7 @@ ${events.map(e => `- ${describeEvent(e)}`).join('\n') || '(אין)'}
       const names = new Map((await listWorkspaces()).map(w => [w.id, w.name]));
       const workspaces = (await accessFor(user)).map(id => ({ id, name: names.get(id) }));
       const risky = env('COMPLIANCE') === 'off' ? () => ({ level: '', findings: [] }) : p => checkText(p.text);
-      return send(res, 200, { me: user, ws, workspaces, campaigns, posts: posts.map(p => ({ ...p, risk: risky(p) })), leads, checklist: checklist?.done || {}, manager: manager || null, caps: { ...connectors(), ai: !!env('ANTHROPIC_API_KEY'), manager: managerOn() } });
+      return send(res, 200, { me: { ...user, pwChanged: !!(await base.get('pwchanged', user.email)) }, ws, workspaces, campaigns, posts: posts.map(p => ({ ...p, risk: risky(p) })), leads, checklist: checklist?.done || {}, manager: manager || null, caps: { ...connectors(), ai: !!env('ANTHROPIC_API_KEY'), manager: managerOn() } });
     }
 
     if (parts[0] === 'workspaces') {
@@ -989,6 +989,7 @@ ${events.map(e => `- ${describeEvent(e)}`).join('\n') || '(אין)'}
       if (!me_ || !checkPw(String(current), me_.hash)) throw httpErr(400, 'הסיסמה הנוכחית שגויה');
       if (String(password).length < 8) throw httpErr(400, 'סיסמה חדשה של 8 תווים לפחות');
       await store.setHash(user.email, hashPw(String(password)));
+      await base.put('pwchanged', user.email, { at: new Date().toISOString() });
       return send(res, 200, { ok: true });
     }
 
@@ -1012,7 +1013,7 @@ ${events.map(e => `- ${describeEvent(e)}`).join('\n') || '(אין)'}
         if (!target) throw httpErr(404, 'המשתמש לא נמצא');
         if (target.email === user.email) throw httpErr(400, 'אי אפשר להסיר את עצמך');
         if (target.role === 'admin' && (await store.listUsers()).filter(u => u.role === 'admin').length < 2) throw httpErr(400, 'חייב להישאר לפחות מנהל אחד');
-        await store.delUser(target.email); await store.del('access', target.email);
+        await store.delUser(target.email); await store.del('access', target.email); await base.del('pwchanged', target.email);
         await logEvent(store, user, 'user.remove', { label: target.email });
         return send(res, 200, { ok: true });
       }
@@ -1022,6 +1023,7 @@ ${events.map(e => `- ${describeEvent(e)}`).join('\n') || '(אין)'}
         if (password !== undefined) {
           if (String(password).length < 8) throw httpErr(400, 'סיסמה של 8 תווים לפחות');
           await store.setHash(target.email, hashPw(String(password)));
+          await base.del('pwchanged', target.email);
           await logEvent(store, user, 'user.password', { label: target.email });
           return send(res, 200, { ok: true });
         }

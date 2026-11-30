@@ -202,3 +202,7 @@ input[dir=ltr],textarea[dir=ltr]{text-align:left}
 .thumbs{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.thumbs .thumb{width:72px;height:72px;object-fit:cover}
 .st-slide-acts{display:flex;gap:6px;flex-wrap:wrap}
 .manager{border:2px solid var(--brand)}.manager p{margin:6px 0}
+
+/* a red mark on the key button until the user has changed their own password */
+#chpw{position:relative}
+#chpw.flag::after{content:'*';position:absolute;inset-block-start:-6px;inset-inline-end:-2px;color:#d33;font-weight:800;font-size:1.5rem;line-height:1}

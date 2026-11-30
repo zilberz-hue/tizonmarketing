@@ -122,6 +122,7 @@ async function refresh() {
   db = { checklist: s.checklist || {}, manager: s.manager || null, campaigns: s.campaigns, leads: s.leads, posts: s.posts.map(p => ({ ...p, date: localDate(p.at), time: localTime(p.at) })) };
   $('#login').hidden = true;
   $('#whoami').textContent = me?.name || me?.email || '';
+  const pwBtn = $('#chpw'); if (pwBtn) { pwBtn.classList.toggle('flag', !me?.pwChanged); pwBtn.title = me?.pwChanged ? 'החלפת סיסמה' : 'מומלץ להחליף סיסמה (עדיין לא הוחלפה)'; }
   render();
 }
 function showLogin() { $('#login').hidden = false; }

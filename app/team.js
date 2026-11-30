@@ -91,6 +91,6 @@ document.addEventListener('click', e => {
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'pw-form') return;
   e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), err = $('#pw-err'); err.hidden = true;
-  try { await api('POST', '/password', { current: f.current, password: f.password }); $('#pwdlg').close(); toast('הסיסמה הוחלפה ✅'); }
+  try { await api('POST', '/password', { current: f.current, password: f.password }); $('#pwdlg').close(); me.pwChanged = true; $('#chpw')?.classList.remove('flag'); if ($('#chpw')) $('#chpw').title = 'החלפת סיסמה'; toast('הסיסמה הוחלפה ✅'); }
   catch (ex) { if (ex.message === 'auth') return; err.textContent = ex.message; err.hidden = false; }
 });
