@@ -3,12 +3,7 @@
 // (always as drafts, never published without a person's approval), and every morning it sends one brief
 // with the leads to call today. Only campaign/post/lead statistics reach the AI: no lead names, phones or health data.
 
-// The tag on the posts she drafts (kept as it was, so drafts from before still count).
 export const MANAGER_TAG = 'מנהל השיווק';
-// Who she is: a name and a face (assets/workers/gal.png), on every message she sends.
-export const MANAGER_NAME = 'גל';
-export const MANAGER_SIGNATURE = 'גל, מנהלת השיווק';
-export const MANAGER_AVATAR = '/assets/workers/gal.png';
 const DAY = 864e5;
 const engagement = p => (p.likes || 0) + (p.comments || 0) + (p.shares || 0);
 const short = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -79,10 +74,10 @@ export function morningBrief({ leads, posts, today, waLink, appUrl }) {
   const manual = posts.filter(p => p.status === 'ידני').length;
   if (!due.length && !waiting.length && !drafts && !blocked && !manual) return null;
   const line = l => { const wa = waLink(l.phone); return `• ${short(l.name, 40)} ${l.phone || ''}${wa ? ` 💬 ${wa}` : ''}`; };
-  const out = [`☀️ בוקר טוב! כאן ${MANAGER_NAME}, תדריך השיווק להיום`];
+  const out = ['☀️ בוקר טוב! תדריך השיווק להיום'];
   if (due.length) out.push(`\n🔔 לחזור היום (${due.length}):`, ...due.slice(0, 15).map(line));
   if (waiting.length) out.push(`\n📞 לידים חדשים שמחכים יותר מיומיים (${waiting.length}):`, ...waiting.slice(0, 10).map(line));
-  if (drafts) out.push(`\n📝 ${drafts} טיוטות שהכנתי מחכות לאישור בלוח התוכן.`);
+  if (drafts) out.push(`\n📝 ${drafts} טיוטות של מנהל השיווק מחכות לאישור בלוח התוכן.`);
   if (blocked) out.push(`🛑 ${blocked} פוסטים נעצרו בבדיקת התאימות.`);
   if (manual) out.push(`⏰ ${manual} פוסטים מחכים לפרסום ידני.`);
   if (appUrl) out.push(`\n${appUrl}`);
@@ -90,8 +85,8 @@ export function morningBrief({ leads, posts, today, waLink, appUrl }) {
 }
 
 export function weeklyMessage({ focus, summary, created, ai, aiError, appUrl }) {
-  return [`🧭 ${MANAGER_SIGNATURE}: התוכנית לשבוע`, focus && `🎯 מיקוד: ${focus}`, summary.map(s => '• ' + s).join('\n'),
+  return ['🧭 מנהל השיווק: התוכנית לשבוע', focus && `🎯 מיקוד: ${focus}`, summary.map(s => '• ' + s).join('\n'),
     created && `📝 הכנתי ${created} טיוטות לשבוע. שום דבר לא יתפרסם עד שתאשרו בלוח התוכן.`,
     !ai && `(${aiError ? 'ה-AI לא היה זמין: ' + short(aiError, 120) : 'בלי מפתח AI אין טיוטות, רק סיכום'}. אפשר להריץ שוב מהסקירה.)`,
-    appUrl, `${MANAGER_SIGNATURE} 💚`].filter(Boolean).join('\n\n');
+    appUrl].filter(Boolean).join('\n\n');
 }
