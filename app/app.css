@@ -201,4 +201,4 @@ input[dir=ltr],textarea[dir=ltr]{text-align:left}
 .st-slide canvas{display:block;border-radius:5px}.st-slide span{position:absolute;inset-block-start:2px;inset-inline-start:4px;background:#000a;color:#fff;border-radius:99px;font-size:.7rem;padding:0 6px}
 .thumbs{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.thumbs .thumb{width:72px;height:72px;object-fit:cover}
 .st-slide-acts{display:flex;gap:6px;flex-wrap:wrap}
-.manager{border:2px solid var(--brand)}.manager p{margin:6px 0}
+.manager{border:2px solid var(--brand)}.worker-h{display:flex;align-items:center;gap:10px;margin:0}.worker-h img{flex:none;width:44px;height:44px}.worker-h small{display:block;font-size:.8rem;font-weight:600;color:var(--muted)}.manager p{margin:6px 0}
