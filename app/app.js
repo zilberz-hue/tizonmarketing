@@ -68,7 +68,7 @@ function startProgress({ label, est = 10000 }) {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const AI_LABELS = {
   '/ai/quick-campaign': ['בונה את הקמפיין', 25000], '/ai/plan': ['מתכנן לוח תוכן', 25000], '/ai/improve': ['משדרג את הטקסט', 9000], '/ai/generate': ['כותב פוסט', 9000],
-  '/ai/banner-copy': ['מנסח כותרות לבאנר', 9000], '/ai/carousel': ['בונה קרוסלה', 12000], '/ai/svg-bg': ['מצייר רקע', 20000], '/ai/image-prompt': ['כותב תיאור לתמונה', 6000], '/ai/image': ['יוצר תמונה', 30000], '/compliance/fix': ['מתקן את הניסוח', 9000], '/insights': ['מנתח את הנתונים', 12000], '/guide/ask': ['המדריך מכין תשובה', 9000], '/guide/learn': ['מעדכן את ספר הידע', 15000]
+  '/ai/banner-copy': ['מנסח כותרות לבאנר', 9000], '/ai/carousel': ['בונה קרוסלה', 12000], '/ai/svg-bg': ['מצייר רקע', 20000], '/ai/image-prompt': ['כותב תיאור לתמונה', 6000], '/ai/image': ['יוצר תמונה', 30000], '/compliance/fix': ['מתקן את הניסוח', 9000], '/insights': ['מנתח את הנתונים', 12000], '/guide/ask': ['המדריך מכין תשובה', 9000], '/guide/learn': ['מעדכן את ספר הידע', 15000], '/manager/run': ['מנהל השיווק מכין תוכנית לשבוע', 30000]
 };
 async function aiCall(path, body) {
   const [label, est] = AI_LABELS[path] || ['מעבד', 10000];
@@ -119,7 +119,7 @@ async function refresh() {
   const s = await api('GET', '/state');
   formDirty = false;
   me = s.me; caps = s.caps; workspaces = s.workspaces || []; currentWs = s.ws || 'main';
-  db = { checklist: s.checklist || {}, campaigns: s.campaigns, leads: s.leads, posts: s.posts.map(p => ({ ...p, date: localDate(p.at), time: localTime(p.at) })) };
+  db = { checklist: s.checklist || {}, manager: s.manager || null, campaigns: s.campaigns, leads: s.leads, posts: s.posts.map(p => ({ ...p, date: localDate(p.at), time: localTime(p.at) })) };
   $('#login').hidden = true;
   $('#whoami').textContent = me?.name || me?.email || '';
   render();
@@ -207,6 +207,13 @@ document.addEventListener('click', safe(async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const { act, id } = b.dataset;
   if (act === 'quick-open') return openQuick();
+  if (act === 'manager-run') {
+    b.disabled = true;
+    try { const r = await aiCall('/manager/run', {}); await refresh(); toast(r.created ? `מנהל השיווק הכין ${r.created} טיוטות לאישור בלוח התוכן` : 'מנהל השיווק עדכן את הסיכום'); }
+    finally { b.disabled = false; }
+    return;
+  }
+  if (act === 'manager-drafts') return document.querySelector('[data-tab=content]')?.click();
   if (act === 'edit-campaign') return editCampaignDialog(id);
   if (act === 'edit-lead') return editLeadDialog(id);
   if (act === 'edit-post') return typeof editPostDialog === 'function' ? editPostDialog(id) : undefined;
@@ -704,6 +711,21 @@ function totals() {
     cpl: db.leads.length ? spent / db.leads.length : 0, roas: spent ? revenue / spent : 0 };
 }
 
+// The marketing manager's card: last weekly plan, drafts waiting for approval, and "run now".
+function managerHtml() {
+  if (!caps.manager) return '';
+  const m = db.manager, drafts = db.posts.filter(p => p.status === 'טיוטה' && p.pillar === 'מנהל השיווק').length;
+  const when = m?.at ? new Date(m.at).toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' }) : '';
+  return `<div class="panel manager" id="manager-card"><div class="bar"><h3>🧭 מנהל השיווק</h3><button type="button" class="btn btn-sm" data-act="manager-run">הכינו תוכנית עכשיו</button></div>
+    ${m ? `<p class="meta">התוכנית האחרונה: ${esc(when)}${m.ai ? '' : ' (בלי AI)'}</p>
+      ${m.focus ? `<p><b>🎯 ${esc(m.focus)}</b></p>` : ''}
+      <ul class="insights">${(m.summary || []).map(s => `<li>${esc(s)}</li>`).join('')}</ul>`
+    : '<p class="meta">בכל יום ראשון בבוקר אכין סיכום של השבוע, מיקוד לשבוע הבא ו-3 עד 5 טיוטות. כל בוקר אשלח בטלגרם את הלידים שצריך לחזור אליהם.</p>'}
+    ${drafts ? `<p>📝 ${drafts} טיוטות מחכות לאישור <button type="button" class="btn btn-sm" data-act="manager-drafts">ללוח התוכן</button></p>` : ''}
+    ${caps.ai ? '' : '<p class="meta">כדי שאכתוב טיוטות, חברו מפתח AI בהגדרות ← בינה מלאכותית.</p>'}
+  </div>`;
+}
+
 function renderDash() {
   const t = totals();
   const due = db.posts.filter(p => ['ידני','נכשל'].includes(p.status));
@@ -713,6 +735,7 @@ function renderDash() {
   $('#dash').innerHTML = `<div class="bar"><h2>סקירה</h2><button class="btn" data-act="quick-open">✨ קמפיין בדקה</button></div>
     ${typeof planNextHtml === 'function' ? planNextHtml() : ''}
     ${typeof academyNextHtml === 'function' ? academyNextHtml() : ''}
+    ${managerHtml()}
     <div class="kpis">
       <div class="kpi"><b>${db.campaigns.filter(c => c.status === 'פעיל').length}</b>קמפיינים פעילים</div>
       <div class="kpi"><b>${t.leads}</b>לידים</div>
