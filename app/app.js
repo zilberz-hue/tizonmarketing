@@ -68,7 +68,7 @@ function startProgress({ label, est = 10000 }) {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const AI_LABELS = {
   '/ai/quick-campaign': ['בונה את הקמפיין', 25000], '/ai/plan': ['מתכנן לוח תוכן', 25000], '/ai/improve': ['משדרג את הטקסט', 9000], '/ai/generate': ['כותב פוסט', 9000],
-  '/ai/banner-copy': ['מנסח כותרות לבאנר', 9000], '/ai/carousel': ['בונה קרוסלה', 12000], '/ai/svg-bg': ['מצייר רקע', 20000], '/ai/image-prompt': ['כותב תיאור לתמונה', 6000], '/ai/image': ['יוצר תמונה', 30000], '/compliance/fix': ['מתקן את הניסוח', 9000], '/insights': ['מנתח את הנתונים', 12000], '/guide/ask': ['המדריך מכין תשובה', 9000], '/guide/learn': ['מעדכן את ספר הידע', 15000], '/manager/run': ['גל מכינה תוכנית לשבוע', 30000]
+  '/ai/banner-copy': ['מנסח כותרות לבאנר', 9000], '/ai/carousel': ['בונה קרוסלה', 12000], '/ai/svg-bg': ['מצייר רקע', 20000], '/ai/image-prompt': ['כותב תיאור לתמונה', 6000], '/ai/image': ['יוצר תמונה', 30000], '/compliance/fix': ['מתקן את הניסוח', 9000], '/insights': ['מנתח את הנתונים', 12000], '/guide/ask': ['המדריך מכין תשובה', 9000], '/guide/learn': ['מעדכן את ספר הידע', 15000], '/manager/run': ['מנהל השיווק מכין תוכנית לשבוע', 30000]
 };
 async function aiCall(path, body) {
   const [label, est] = AI_LABELS[path] || ['מעבד', 10000];
@@ -209,7 +209,7 @@ document.addEventListener('click', safe(async e => {
   if (act === 'quick-open') return openQuick();
   if (act === 'manager-run') {
     b.disabled = true;
-    try { const r = await aiCall('/manager/run', {}); await refresh(); toast(r.created ? `גל הכינה ${r.created} טיוטות לאישור בלוח התוכן` : 'גל עדכנה את הסיכום'); }
+    try { const r = await aiCall('/manager/run', {}); await refresh(); toast(r.created ? `מנהל השיווק הכין ${r.created} טיוטות לאישור בלוח התוכן` : 'מנהל השיווק עדכן את הסיכום'); }
     finally { b.disabled = false; }
     return;
   }
@@ -716,7 +716,7 @@ function managerHtml() {
   if (!caps.manager) return '';
   const m = db.manager, drafts = db.posts.filter(p => p.status === 'טיוטה' && p.pillar === 'מנהל השיווק').length;
   const when = m?.at ? new Date(m.at).toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' }) : '';
-  return `<div class="panel manager" id="manager-card"><div class="bar"><h3 class="worker-h"><img src="/assets/workers/gal.svg" alt="" width="44" height="44"><span>גל<small>מנהלת השיווק</small></span></h3><button type="button" class="btn btn-sm" data-act="manager-run">הכינו תוכנית עכשיו</button></div>
+  return `<div class="panel manager" id="manager-card"><div class="bar"><h3>🧭 מנהל השיווק</h3><button type="button" class="btn btn-sm" data-act="manager-run">הכינו תוכנית עכשיו</button></div>
     ${m ? `<p class="meta">התוכנית האחרונה: ${esc(when)}${m.ai ? '' : ' (בלי AI)'}</p>
       ${m.focus ? `<p><b>🎯 ${esc(m.focus)}</b></p>` : ''}
       <ul class="insights">${(m.summary || []).map(s => `<li>${esc(s)}</li>`).join('')}</ul>`
