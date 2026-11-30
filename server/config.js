@@ -62,7 +62,7 @@ export const GROUPS = [
     ] },
   { id: 'general', title: '⚙️ כללי', desc: '', required: [],
     fields: [
-      { key: 'MANAGER', label: 'מנהל השיווק האוטומטי (תוכנית וטיוטות בכל יום ראשון, תדריך לידים בכל בוקר)', type: 'select', options: yesNo, default: 'on' },
+      { key: 'MARKETING_MANAGER', label: 'עוזר שיווק אוטומטי (תוכנית וטיוטות בכל יום ראשון, תדריך לידים בכל בוקר)', type: 'select', options: yesNo, default: 'off' },
       { key: 'WEEKLY_DIGEST', label: 'סיכום שבועי אליכם (טלגרם או אימייל, כשמנהל השיווק כבוי)', type: 'select', options: yesNo, default: 'on' },
       { key: 'COMPLIANCE', label: 'בדיקת תאימות לפני פרסום (עוצרת ניסוחים רפואיים בעייתיים)', type: 'select', options: yesNo, default: 'on' },
       { key: 'FOLLOWUP', label: 'תזכורות מעקב ללידים (יום 1, 3, 7)', type: 'select', options: yesNo, default: 'on' },

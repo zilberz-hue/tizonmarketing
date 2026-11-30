@@ -148,7 +148,8 @@ function waLink(phone) {
 const israelDate = (t = Date.now()) => new Intl.DateTimeFormat('sv', { timeZone: 'Asia/Jerusalem' }).format(t);
 const israelHour = (t = Date.now()) => +new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hour12: false }).format(t);
 const israelWeekday = (t = Date.now()) => new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', weekday: 'short' }).format(t);
-const managerOn = () => env('MANAGER') !== 'off';
+// Off unless turned on in Settings (2026-11-30: paused, the business has a marketing manager in person).
+const managerOn = () => env('MARKETING_MANAGER') === 'on';
 const addDays = (ymd, n) => new Date(Date.parse(ymd + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const FOLLOW_STEPS = [1, 3, 7]; // days after the previous contact
 // ---- Activity log: what was done, by whom, when. Never stores secrets or field values, only names and labels. ----
