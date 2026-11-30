@@ -6,6 +6,7 @@ import { env, loadSettings, saveSettings, describeSettings, getMeta, setMeta, ru
 import { computeStats, ruleInsights, insightsPrompt, parseBullets } from './insights.js';
 import { checkText, fixPrompt } from './compliance.js';
 import { TRACKS, LESSONS, RELEASES, MANUAL, publicContent, searchLessons, manualMarkdown } from './guide-content.js';
+import { MANAGER_TAG, weeklyDue, morningDue, managerContext, managerPrompt, cleanPlan, morningBrief, weeklyMessage } from './manager.js';
 
 const SCHEMA = {
   campaigns: { name: 's', goal: 's', audience: 's', channels: 'a', budget: 'n', target: 'n', start: 's', end: 's', message: 's', spent: 'n', status: 's', fbCampaign: 's', impressions: 'n', clicks: 'n', order: 'n' },
@@ -138,6 +139,8 @@ function waLink(phone) {
 }
 const israelDate = (t = Date.now()) => new Intl.DateTimeFormat('sv', { timeZone: 'Asia/Jerusalem' }).format(t);
 const israelHour = (t = Date.now()) => +new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hour12: false }).format(t);
+const israelWeekday = (t = Date.now()) => new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', weekday: 'short' }).format(t);
+const managerOn = () => env('MANAGER') !== 'off';
 const addDays = (ymd, n) => new Date(Date.parse(ymd + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const FOLLOW_STEPS = [1, 3, 7]; // days after the previous contact
 // ---- Activity log: what was done, by whom, when. Never stores secrets or field values, only names and labels. ----
@@ -150,6 +153,7 @@ const EVENT_TEXT = {
   'workspace.create': e => `נוצרה סביבת עבודה "${e.label}"`, 'access.update': e => `עודכנו הרשאות של ${e.label}`, 'user.create': e => `נוסף איש צוות ${e.label}`, 'user.remove': e => `הוסר איש צוות ${e.label}`, 'user.password': e => `אופסה סיסמה של ${e.label}`, 'user.role': e => `שונה תפקיד של ${e.label} ל${e.role === 'admin' ? 'מנהל' : 'חבר צוות'}`,
   'patients.create': () => 'נוסף מטופל', 'patients.update': () => 'עודכנו פרטי מטופל', 'patients.delete': () => 'נמחק מטופל וכל הנתונים שלו', 'care.entry': e => `נרשמה רשומת ליווי (${e.kind})`, 'care.link': e => (e.revoked ? 'בוטל קישור ליווי למטופל' : 'נוצר קישור ליווי למטופל'), 'care.patient': e => `מטופל שלח ${e.kind === 'question' ? 'שאלה' : 'עדכון'}`,
   'ideas.create': e => `נוספה הצעת יעול: "${e.label}"`, 'ideas.status': e => `הצעת יעול "${e.label}" עברה ל-${e.status}`, 'ideas.delete': e => `נמחקה הצעת יעול "${e.label}"`,
+  'manager.week': e => `מנהל השיווק הכין תוכנית שבועית ו-${e.count || 0} טיוטות`,
   'knowledge.add': e => `נרשם ${e.kind === 'need' ? 'צורך' : e.kind === 'decision' ? 'החלטה' : 'הערה'}: "${e.label}"`, 'academy.lesson': e => `הושלם שיעור "${e.label}" (${e.score}%)`
 };
 const describeEvent = e => (e.type.startsWith('ai.') ? `שימוש ב-AI (${e.type.slice(3)})` : (EVENT_TEXT[e.type]?.(e) || e.type));
@@ -442,6 +446,7 @@ export function createApp(store, opts = {}) {
 
   async function digest(store, now) {
     const c = connectors();
+    if (managerOn()) return; // the marketing manager's Sunday plan replaces the weekly digest
     if (env('WEEKLY_DIGEST') === 'off' || !(c.tgNotify || c.webhook || (c.email && env('OWNER_EMAIL')))) return;
     const last = Date.parse((await getMeta(store)).lastDigest || 0) || 0;
     if (now - last < 7 * 864e5) return;
@@ -554,6 +559,7 @@ export function createApp(store, opts = {}) {
       // Follow-up reminders (from 08:00 Israel time, once per due date).
       if (env('FOLLOWUP') !== 'off' && hourNow >= 8 && l.next && l.next <= today && l.remindedOn !== l.next && !['נסגר', 'אבוד'].includes(l.stage)) {
         await store.put('leads', l.id, { ...l, remindedOn: l.next });
+        if (managerOn()) continue; // listed in the manager's morning brief instead of one message per lead
         const wa = waLink(l.phone);
         await notify(`🔔 היום לחזור אל ${oneLine(l.name)} ${l.phone || ''}${wa ? `\n💬 ${wa}` : ''}`, 'lead.followup', { lead: l });
       }
@@ -568,6 +574,35 @@ export function createApp(store, opts = {}) {
     await selfLearn(store, now).catch(e => console.error('learn:', e.message));
     await syncMetrics(store, now).catch(e => console.error('metrics:', e.message));
     await digest(store, now).catch(e => console.error('digest:', e.message));
+    await managerTick(store, now).catch(e => console.error('manager:', e.message));
+  }
+
+  // ---- The marketing manager: Sunday plan + drafts (as a background job when available), and a morning brief ----
+  async function managerTick(S, now) {
+    if (!managerOn()) return;
+    const meta = await getMeta(S), today = israelDate(now), hour = israelHour(now);
+    if (morningDue(meta, today, hour)) {
+      await setMeta(S, { managerMorning: today });
+      const [leads, posts] = await Promise.all([S.list('leads'), S.list('posts')]);
+      const b = morningBrief({ leads, posts, today, waLink, appUrl: siteBase() ? siteBase() + '/app/' : '' });
+      if (b) await notify(b.text, 'manager.morning', { due: b.due, waiting: b.waiting, drafts: b.drafts });
+    }
+    if (weeklyDue(meta, today, israelWeekday(now), hour)) {
+      await setMeta(S, { managerWeek: today });
+      const [campaigns, posts, leads] = await Promise.all(['campaigns', 'posts', 'leads'].map(k => S.list(k)));
+      if (!campaigns.length && !posts.length && !leads.length && !env('BUSINESS_PROFILE')) return; // an empty workspace: nothing to manage yet
+      await startManager(S, ctx()?.ws || 'main', 'system');
+    }
+  }
+  async function startManager(S, ws, user) {
+    if (opts.startJob && env('ANTHROPIC_API_KEY')) {
+      const id = crypto.randomBytes(12).toString('hex');
+      const rec = { ws, kind: 'manager', params: { auto: true }, user, status: 'pending', created: new Date().toISOString() };
+      await base.put('jobs', id, rec);
+      try { await opts.startJob(id); return { job: id }; }
+      catch (e) { await base.put('jobs', id, { ...rec, status: 'error', error: String(e.message).slice(0, 200) }); console.error('manager job:', e.message); }
+    }
+    return aiTasks.manager(S, { auto: true }, { ws, user });
   }
 
 
@@ -762,6 +797,43 @@ ${events.map(e => `- ${describeEvent(e)}`).join('\n') || '(אין)'}
       const fixed = await claude(fixPrompt(text, checkText(text).findings, env('BUSINESS_PROFILE')), 800);
       return { text: fixed, risk: checkText(fixed) };
     },
+    // The weekly plan: summary of last week, focus, and 3-5 posts for the coming week, always saved as drafts.
+    async manager(S, b, who) {
+      const now = Date.now();
+      const [stats, posts, campaigns, kn] = await Promise.all([computeStats(S, now), S.list('posts'), S.list('campaigns'), S.list('knowledge')]);
+      const cx = managerContext({ stats, posts, campaigns, connected: connectors(), now });
+      const rules = ruleInsights(stats).slice(0, 5);
+      let plan = { summary: rules.length ? rules : ['עדיין אין מספיק נתונים לסיכום. השבוע כדאי לפרסם לפחות 3 פוסטים ולהביא לידים דרך קישור המעקב של הקמפיין.'], focus: '', posts: [] }, ai = false, aiError = '';
+      if (env('ANTHROPIC_API_KEY')) {
+        try {
+          const raw = await claudeJson(managerPrompt(cx, { profile: env('BUSINESS_PROFILE'), playbook: kn.find(k => k.id === 'playbook')?.body || '' }), 3500, 'object');
+          const p = cleanPlan(raw, cx.channels, campaigns.filter(c => c.status === 'פעיל'));
+          if (p.summary.length || p.posts.length) { plan = { ...p, summary: p.summary.length ? p.summary : plan.summary }; ai = true; }
+        } catch (e) { aiError = e.message; console.error('manager ai:', e.message); }
+      }
+      const today = israelDate(now), ids = [];
+      for (const x of plan.posts) {
+        let text = x.text, risk = checkText(text);
+        if (risk.level === 'high' && env('ANTHROPIC_API_KEY')) {
+          const fixed = await claude(fixPrompt(text, risk.findings, env('BUSINESS_PROFILE')), 800).catch(() => '');
+          if (fixed && checkText(fixed).level !== 'high') { text = fixed; risk = checkText(fixed); }
+        }
+        const id = uid();
+        await S.put('posts', id, pick('posts', { campaign: x.campaign, channel: x.channel, text, topic: x.topic, pillar: MANAGER_TAG, status: 'טיוטה',
+          error: risk.level === 'high' ? 'מנהל השיווק: הניסוח עלול להיחשב הבטחה רפואית, תקנו לפני אישור' : '',
+          at: new Date(Date.parse(addDays(today, x.day + 1) + 'T08:00:00Z')).toISOString() }));
+        ids.push(id);
+      }
+      const rec = { at: new Date(now).toISOString(), by: who?.user || 'system', focus: plan.focus, summary: plan.summary, posts: ids, ai, aiError: aiError.slice(0, 200) };
+      await S.put('manager', 'latest', rec);
+      await logEvent(S, null, 'manager.week', { count: ids.length });
+      const appUrl = siteBase() ? siteBase() + '/app/' : '';
+      const text = weeklyMessage({ ...plan, created: ids.length, ai, aiError, appUrl });
+      await notify(text, 'manager.week', { drafts: ids.length });
+      const c = connectors();
+      if (c.email && env('OWNER_EMAIL')) await sendEmail(env('OWNER_EMAIL'), 'מנהל השיווק: התוכנית לשבוע', text).catch(e => console.error('manager email:', e.message));
+      return { ...rec, created: ids.length };
+    },
     async insights(S) {
       const st = await computeStats(S);
       const lines = parseBullets(await claude(insightsPrompt(st, env('BUSINESS_PROFILE')), 900));
@@ -868,12 +940,12 @@ ${events.map(e => `- ${describeEvent(e)}`).join('\n') || '(אין)'}
     }
     if (parts[0] === 'me') return send(res, 200, user);
     if (parts[0] === 'state') {
-      const [[campaigns, posts, leads], checklist] = await Promise.all([
-        Promise.all(['campaigns', 'posts', 'leads'].map(k => store.list(k))), store.get('checklist', 'main')]);
+      const [[campaigns, posts, leads], checklist, manager] = await Promise.all([
+        Promise.all(['campaigns', 'posts', 'leads'].map(k => store.list(k))), store.get('checklist', 'main'), store.get('manager', 'latest')]);
       const names = new Map((await listWorkspaces()).map(w => [w.id, w.name]));
       const workspaces = (await accessFor(user)).map(id => ({ id, name: names.get(id) }));
       const risky = env('COMPLIANCE') === 'off' ? () => ({ level: '', findings: [] }) : p => checkText(p.text);
-      return send(res, 200, { me: user, ws, workspaces, campaigns, posts: posts.map(p => ({ ...p, risk: risky(p) })), leads, checklist: checklist?.done || {}, caps: { ...connectors(), ai: !!env('ANTHROPIC_API_KEY') } });
+      return send(res, 200, { me: user, ws, workspaces, campaigns, posts: posts.map(p => ({ ...p, risk: risky(p) })), leads, checklist: checklist?.done || {}, manager: manager || null, caps: { ...connectors(), ai: !!env('ANTHROPIC_API_KEY'), manager: managerOn() } });
     }
 
     if (parts[0] === 'workspaces') {
@@ -1115,6 +1187,13 @@ ${events.map(e => `- ${describeEvent(e)}`).join('\n') || '(אין)'}
       const { ai } = await readBody(req);
       if (ai && env('ANTHROPIC_API_KEY')) { aiLimit(); return send(res, 200, await runAi(store, user, ws, 'insights', {})); }
       return send(res, 200, { ai: false, insights: ruleInsights(await computeStats(store)) });
+    }
+
+    if (parts[0] === 'manager' && parts[1] === 'run' && method === 'POST') {
+      if (!managerOn()) throw httpErr(400, 'מנהל השיווק כבוי. הפעילו אותו בהגדרות ← כללי');
+      aiLimit();
+      if (limited('manager:' + ws, 6, 3600e3)) throw httpErr(429, 'אפשר להריץ את מנהל השיווק עד 6 פעמים בשעה');
+      return send(res, 200, await runAi(store, user, ws, 'manager', {}));
     }
 
     if (parts[0] === 'ai' && method === 'POST') {

@@ -62,7 +62,8 @@ export const GROUPS = [
     ] },
   { id: 'general', title: '⚙️ כללי', desc: '', required: [],
     fields: [
-      { key: 'WEEKLY_DIGEST', label: 'סיכום שבועי אליכם (טלגרם או אימייל)', type: 'select', options: yesNo, default: 'on' },
+      { key: 'MANAGER', label: 'מנהל השיווק האוטומטי (תוכנית וטיוטות בכל יום ראשון, תדריך לידים בכל בוקר)', type: 'select', options: yesNo, default: 'on' },
+      { key: 'WEEKLY_DIGEST', label: 'סיכום שבועי אליכם (טלגרם או אימייל, כשמנהל השיווק כבוי)', type: 'select', options: yesNo, default: 'on' },
       { key: 'COMPLIANCE', label: 'בדיקת תאימות לפני פרסום (עוצרת ניסוחים רפואיים בעייתיים)', type: 'select', options: yesNo, default: 'on' },
       { key: 'FOLLOWUP', label: 'תזכורות מעקב ללידים (יום 1, 3, 7)', type: 'select', options: yesNo, default: 'on' },
       { key: 'AUTO_APPROVE', label: 'פוסטים שה-AI יוצר מתפרסמים בלי אישור', type: 'select', options: [['false', 'לא, לאשר ידנית'], ['true', 'כן, אוטומטית']], default: 'false' }

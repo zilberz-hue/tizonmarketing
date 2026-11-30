@@ -33,7 +33,8 @@ const mock2 = http.createServer((req, res) => {
     if (req.url === '/anthropic-bad') { res.statusCode = 401; return res.end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } })); }
     if (req.url === '/anthropic') {
       const prompt = body.messages?.[0]?.content || '';
-      const text = prompt.includes('מרכאות כפולות בתוך הערכים') ? JSON.stringify([{ headline: 'כותרת א', sub: 'שורה', cta: 'צרו קשר' }, { headline: 'כותרת ב', sub: '', cta: '' }, { headline: 'כותרת ג', sub: '', cta: '' }])
+      const text = prompt.includes('אתה מנהל השיווק של העסק') ? JSON.stringify({ summary: ['פייסבוק הביא את רוב הלידים', 'להמשיך עם טיפים קצרים'], focus: 'מיקוד', posts: [{ day: 1, channel: 'Nope', campaign: 'קמפיין שלא קיים', topic: 'טיפ', text: 'טיפ קצר לשבוע' }, { day: 3, channel: 'Facebook', topic: 'הצעה', text: 'המוצר מרפא הכול, צרו קשר' }] })
+        : prompt.includes('מרכאות כפולות בתוך הערכים') ? JSON.stringify([{ headline: 'כותרת א', sub: 'שורה', cta: 'צרו קשר' }, { headline: 'כותרת ב', sub: '', cta: '' }, { headline: 'כותרת ג', sub: '', cta: '' }])
         : prompt.includes('BROKENJSON') ? 'הנה ההצעות: [{"headline": "כותרת "עם" מרכאות", "sub": ""'
         : prompt.includes('TRUNCATED') ? '[{"headline":"א","sub":"","cta":""},{"headline":"ב","sub":"","cta":""},{"headline":"ג","su'
         : prompt.includes('ספר פעולה חי') ? '# ספר הפעולה שלנו\n## איך אנחנו עובדים\nעובדים לפי תוכנית שבועית, מפרסמים בפייסבוק ובטלגרם, ומודדים כל שבוע את עלות הליד. ## מה כדאי לעשות עכשיו: להמשיך.'
@@ -332,7 +333,8 @@ assert.equal(leadsNow.find(l => l.name === 'זר').campaign, '');
   await call('PUT', '/api/settings', { clear: ['FB_PAGE_ID', 'FB_PAGE_TOKEN', 'FB_ADS_TOKEN'] });
 
   // follow-ups: new website leads get a next-contact date, reminders go to the private chat once, "contacted" advances 1 -> 3 -> 7
-  await call('PUT', '/api/settings', { values: { TG_BOT_TOKEN: '222:BBB', TG_NOTIFY_CHAT_ID: '777' } });
+  // (one message per lead is the behaviour without the marketing manager; with it they are listed in its morning brief)
+  await call('PUT', '/api/settings', { values: { TG_BOT_TOKEN: '222:BBB', TG_NOTIFY_CHAT_ID: '777', MANAGER: 'off' } });
   const ilDate = new Intl.DateTimeFormat('sv', { timeZone: 'Asia/Jerusalem' }).format(Date.now());
   const noon = Date.parse(ilDate + 'T12:00:00Z');                       // 14:00-15:00 in Israel, same date
   const addD = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -351,7 +353,7 @@ assert.equal(leadsNow.find(l => l.name === 'זר').campaign, '');
   assert.deepEqual([c1.seq, c1.next, c1.stage], [1, addD(ilDate, 3), 'בטיפול']);
   c1 = (await call('POST', '/api/leads/' + fl.id + '/contacted', {})).data; assert.deepEqual([c1.seq, c1.next], [2, addD(ilDate, 7)]);
   c1 = (await call('POST', '/api/leads/' + fl.id + '/contacted', {})).data; assert.deepEqual([c1.seq, c1.next], [3, '']);
-  await call('PUT', '/api/settings', { clear: ['TG_BOT_TOKEN', 'TG_NOTIFY_CHAT_ID'] });
+  await call('PUT', '/api/settings', { clear: ['TG_BOT_TOKEN', 'TG_NOTIFY_CHAT_ID', 'MANAGER'] });
 
   // A/B: the landing page passes ?v=A / ?v=B and reports compare variants per campaign
   const ab = (await call('POST', '/api/campaigns', { name: 'בדיקת A/B', spent: 100 })).data;
@@ -740,6 +742,60 @@ assert.ok(!ck.s1 && ck['k1@2026-10-04']);
   assert.equal((await call('POST', '/api/campaigns/aaaaaaaaaaaa/drafts', {})).status, 404);
   assert.equal((await call('PUT', '/api/posts/' + draft.id, { status: 'טיוטה' })).data.status, 'טיוטה');
   await call('DELETE', `/api/campaigns/${c.id}?posts=1`); await call('DELETE', '/api/posts/' + done.id);
+}
+
+// Marketing manager timing: Sundays from 08:00 Israel time, once
+{
+  const { weeklyDue, morningDue } = await import('./manager.js');
+  assert.equal(weeklyDue({}, '2026-11-29', 'Sun', 8), true);
+  assert.equal(weeklyDue({}, '2026-11-29', 'Sun', 7), false, 'not before 08:00');
+  assert.equal(weeklyDue({ managerWeek: '2026-11-29' }, '2026-11-29', 'Sun', 9), false, 'once per Sunday');
+  assert.equal(weeklyDue({}, '2026-11-30', 'Mon', 9), false);
+  assert.equal(morningDue({ managerMorning: '2026-11-29' }, '2026-11-30', 8), true);
+  assert.equal(morningDue({}, '2026-11-30', 7), false);
+}
+
+// Marketing manager: a weekly plan saved as drafts only, a morning brief of leads, and no personal data sent to the AI
+{
+  await call('PUT', '/api/settings', { values: { ANTHROPIC_API_KEY: 'sk-test-1234', TG_BOT_TOKEN: '444:DDD', TG_NOTIFY_CHAT_ID: '888' } });
+  const ilDate = new Intl.DateTimeFormat('sv', { timeZone: 'Asia/Jerusalem' }).format(Date.now());
+  const addD = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const ml = (await call('POST', '/api/leads', { name: 'ליד מנהל', phone: '054-1112233', stage: 'בטיפול', next: addD(ilDate, -1) })).data;
+  assert.equal((await call('GET', '/api/state')).data.caps.manager, true, 'on by default');
+  mock2log.length = 0;
+  const r = await call('POST', '/api/manager/run', {});
+  assert.equal(r.status, 200); assert.equal(r.data.ai, true); assert.equal(r.data.created, 2);
+  const st = (await call('GET', '/api/state')).data;
+  const mine = st.posts.filter(x => x.pillar === 'מנהל השיווק');
+  assert.equal(mine.length, 2);
+  assert.ok(mine.every(x => x.status === 'טיוטה'), 'manager posts are drafts, never scheduled');
+  assert.ok(mine.every(x => x.channel !== 'Nope' && x.campaign === ''), 'unknown channel/campaign cleaned');
+  assert.ok(!mine.some(x => x.text.includes('מרפא')), 'a risky draft is rewritten before it is saved');
+  assert.ok(mine.every(x => Date.parse(x.at) > Date.now()), 'drafts are dated in the coming week');
+  assert.equal(st.manager.focus, 'מיקוד'); assert.equal(st.manager.summary.length, 2);
+  const mp = mock2log.find(x => x.path === '/anthropic' && x.body.messages[0].content.includes('אתה מנהל השיווק של העסק')).body.messages[0].content;
+  assert.ok(!mp.includes('ליד מנהל') && !mp.includes('054'), 'no lead names or phones in the AI prompt');
+  const weekMsg = mock2log.find(x => x.path.includes('/sendMessage') && String(x.body.text).includes('🧭'));
+  assert.ok(weekMsg && weekMsg.body.chat_id === '888' && weekMsg.body.text.includes('2 טיוטות'), 'weekly plan sent to the private chat');
+  await tick();
+  assert.ok((await call('GET', '/api/state')).data.posts.filter(x => x.pillar === 'מנהל השיווק').every(x => x.status === 'טיוטה'), 'the scheduler leaves drafts alone');
+  // morning brief: one message with the due lead and the drafts, once a day (tomorrow 09:00-10:00 in Israel)
+  const morning = Date.parse(addD(ilDate, 1) + 'T07:00:00Z');
+  mock2log.length = 0; await tick(morning);
+  const briefs = mock2log.filter(x => x.path.includes('/sendMessage') && String(x.body.text).includes('תדריך השיווק'));
+  assert.equal(briefs.length, 1); assert.equal(briefs[0].body.chat_id, '888');
+  assert.ok(briefs[0].body.text.includes('ליד מנהל') && briefs[0].body.text.includes('wa.me/972541112233'), 'due lead with a WhatsApp link');
+  assert.match(briefs[0].body.text, /2 טיוטות של מנהל השיווק/);
+  assert.equal(mock2log.filter(x => String(x.body.text).startsWith('🔔 היום לחזור')).length, 0, 'no separate per-lead message while the manager is on');
+  mock2log.length = 0; await tick(morning + 3600e3);
+  assert.equal(mock2log.filter(x => String(x.body.text).includes('תדריך השיווק')).length, 0, 'one brief per day');
+  // off: the run button refuses and the weekly digest comes back
+  await call('PUT', '/api/settings', { values: { MANAGER: 'off' } });
+  assert.equal((await call('POST', '/api/manager/run', {})).status, 400);
+  assert.equal((await call('GET', '/api/state')).data.caps.manager, false);
+  await call('PUT', '/api/settings', { clear: ['MANAGER', 'TG_BOT_TOKEN', 'TG_NOTIFY_CHAT_ID'] });
+  for (const x of (await call('GET', '/api/state')).data.posts.filter(x => x.pillar === 'מנהל השיווק')) await call('DELETE', '/api/posts/' + x.id);
+  await call('DELETE', '/api/leads/' + ml.id);
 }
 
 const del = await call('DELETE', '/api/posts/' + p.id);
