@@ -334,7 +334,7 @@ assert.equal(leadsNow.find(l => l.name === 'זר').campaign, '');
 
   // follow-ups: new website leads get a next-contact date, reminders go to the private chat once, "contacted" advances 1 -> 3 -> 7
   // (one message per lead is the behaviour without the marketing manager; with it they are listed in its morning brief)
-  await call('PUT', '/api/settings', { values: { TG_BOT_TOKEN: '222:BBB', TG_NOTIFY_CHAT_ID: '777', MANAGER: 'off' } });
+  await call('PUT', '/api/settings', { values: { TG_BOT_TOKEN: '222:BBB', TG_NOTIFY_CHAT_ID: '777', MARKETING_MANAGER: 'off' } });
   const ilDate = new Intl.DateTimeFormat('sv', { timeZone: 'Asia/Jerusalem' }).format(Date.now());
   const noon = Date.parse(ilDate + 'T12:00:00Z');                       // 14:00-15:00 in Israel, same date
   const addD = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -353,7 +353,7 @@ assert.equal(leadsNow.find(l => l.name === 'זר').campaign, '');
   assert.deepEqual([c1.seq, c1.next, c1.stage], [1, addD(ilDate, 3), 'בטיפול']);
   c1 = (await call('POST', '/api/leads/' + fl.id + '/contacted', {})).data; assert.deepEqual([c1.seq, c1.next], [2, addD(ilDate, 7)]);
   c1 = (await call('POST', '/api/leads/' + fl.id + '/contacted', {})).data; assert.deepEqual([c1.seq, c1.next], [3, '']);
-  await call('PUT', '/api/settings', { clear: ['TG_BOT_TOKEN', 'TG_NOTIFY_CHAT_ID', 'MANAGER'] });
+  await call('PUT', '/api/settings', { clear: ['TG_BOT_TOKEN', 'TG_NOTIFY_CHAT_ID'] });
 
   // A/B: the landing page passes ?v=A / ?v=B and reports compare variants per campaign
   const ab = (await call('POST', '/api/campaigns', { name: 'בדיקת A/B', spent: 100 })).data;
@@ -757,11 +757,13 @@ assert.ok(!ck.s1 && ck['k1@2026-10-04']);
 
 // Marketing manager: a weekly plan saved as drafts only, a morning brief of leads, and no personal data sent to the AI
 {
-  await call('PUT', '/api/settings', { values: { ANTHROPIC_API_KEY: 'sk-test-1234', TG_BOT_TOKEN: '444:DDD', TG_NOTIFY_CHAT_ID: '888' } });
+  assert.equal((await call('GET', '/api/state')).data.caps.manager, false, 'off by default');
+  assert.equal((await call('POST', '/api/manager/run', {})).status, 400, 'cannot run while off');
+  await call('PUT', '/api/settings', { values: { ANTHROPIC_API_KEY: 'sk-test-1234', TG_BOT_TOKEN: '444:DDD', TG_NOTIFY_CHAT_ID: '888', MARKETING_MANAGER: 'on' } });
   const ilDate = new Intl.DateTimeFormat('sv', { timeZone: 'Asia/Jerusalem' }).format(Date.now());
   const addD = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
   const ml = (await call('POST', '/api/leads', { name: 'ליד מנהל', phone: '054-1112233', stage: 'בטיפול', next: addD(ilDate, -1) })).data;
-  assert.equal((await call('GET', '/api/state')).data.caps.manager, true, 'on by default');
+  assert.equal((await call('GET', '/api/state')).data.caps.manager, true, 'on when turned on');
   mock2log.length = 0;
   const r = await call('POST', '/api/manager/run', {});
   assert.equal(r.status, 200); assert.equal(r.data.ai, true); assert.equal(r.data.created, 2);
@@ -791,10 +793,10 @@ assert.ok(!ck.s1 && ck['k1@2026-10-04']);
   mock2log.length = 0; await tick(morning + 3600e3);
   assert.equal(mock2log.filter(x => String(x.body.text).includes('תדריך השיווק')).length, 0, 'one brief per day');
   // off: the run button refuses and the weekly digest comes back
-  await call('PUT', '/api/settings', { values: { MANAGER: 'off' } });
+  await call('PUT', '/api/settings', { values: { MARKETING_MANAGER: 'off' } });
   assert.equal((await call('POST', '/api/manager/run', {})).status, 400);
   assert.equal((await call('GET', '/api/state')).data.caps.manager, false);
-  await call('PUT', '/api/settings', { clear: ['MANAGER', 'TG_BOT_TOKEN', 'TG_NOTIFY_CHAT_ID'] });
+  await call('PUT', '/api/settings', { clear: ['MARKETING_MANAGER', 'TG_BOT_TOKEN', 'TG_NOTIFY_CHAT_ID'] });
   for (const x of (await call('GET', '/api/state')).data.posts.filter(x => x.pillar === 'מנהל השיווק')) await call('DELETE', '/api/posts/' + x.id);
   await call('DELETE', '/api/leads/' + ml.id);
 }
