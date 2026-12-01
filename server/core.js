@@ -947,7 +947,25 @@ ${events.map(e => `- ${describeEvent(e)}`).join('\n') || '(אין)'}
 
     if (!user) throw httpErr(401, 'נדרשת התחברות');
     if (method !== 'GET' && req.headers['x-requested-with'] !== 'tizon') throw httpErr(403, 'Forbidden');
-    if (user.integration && (parts[0] !== 'leads' || method === 'DELETE')) throw httpErr(403, 'לחיבור של TizonFit יש גישה ללידים בלבד');
+    const tzfDraft = parts[0] === 'tizonfit' && parts[1] === 'draft' && !parts[2] && method === 'POST';
+    if (user.integration && !tzfDraft && (parts[0] !== 'leads' || method === 'DELETE')) throw httpErr(403, 'לחיבור של TizonFit יש גישה ללידים בלבד');
+
+    // A post written in TizonFit (its marketing helper), added to the content board as a draft only: it never publishes
+    // before someone here approves it. TizonFit's key may add drafts, and cannot read, edit or delete posts.
+    if (tzfDraft) {
+      if (!user.integration) throw httpErr(403, 'לחיבור של TizonFit בלבד');
+      const b = await readBody(req);
+      const text = String(b.text || '').trim();
+      if (text.length < 3) throw httpErr(400, 'אין טקסט לפוסט');
+      if (text.length > 3000) throw httpErr(400, 'הפוסט ארוך מדי');
+      if (limited('tzf-draft', 60, 3600e3)) throw httpErr(429, 'יותר מדי טיוטות בשעה');
+      const channel = CHANNELS.includes(b.channel) ? b.channel : 'Facebook';
+      const id = uid();
+      const post = pick('posts', { channel, text, topic: String(b.topic || '').replace(/\s+/g, ' ').trim().slice(0, 80), pillar: 'מ-TizonFit', status: 'טיוטה', at: '' });
+      await store.put('posts', id, post);
+      await logEvent(store, user, 'posts.create', { id, label: labelOf(post), channel });
+      return send(res, 201, { id, status: 'טיוטה', risk: checkText(text) });
+    }
 
     if (parts[0] === 'leads' && !parts[1] && method === 'GET') { // the leads, with the campaigns' names (where each came from)
       const [leads, campaigns] = await Promise.all([store.list('leads'), store.list('campaigns')]);
