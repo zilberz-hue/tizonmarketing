@@ -802,6 +802,29 @@ assert.ok(!ck.s1 && ck['k1@2026-10-04']);
   await call('DELETE', '/api/leads/' + ml.id);
 }
 
+{ // TizonFit's leads tab: one shared key, leads only, no deletes
+  const KEY = 'tzf_' + 'a1'.repeat(24);
+  const tz = (method, p, body) => fetch(base + p, { method, headers: { 'content-type': 'application/json', 'x-requested-with': 'tizon', 'x-tizonfit-key': KEY }, body: body && JSON.stringify(body) }).then(async r => ({ status: r.status, data: await r.json().catch(() => null) }));
+  assert.equal((await tz('GET', '/api/leads')).status, 401, 'no key set yet');
+  await call('PUT', '/api/settings', { values: { TIZONFIT_KEY: KEY } });
+  const wrong = await fetch(base + '/api/leads', { headers: { 'x-tizonfit-key': 'tzf_' + 'b2'.repeat(24) } });
+  assert.equal(wrong.status, 401, 'a wrong key is refused');
+  const made = await tz('POST', '/api/leads', { name: 'ליד מטיזון', phone: '0501234567', note: 'התקשר' });
+  assert.equal(made.status, 201); assert.equal(made.data.stage, 'חדש');
+  const list = await tz('GET', '/api/leads');
+  assert.equal(list.status, 200); assert.ok(list.data.leads.some(l => l.id === made.data.id)); assert.ok(Array.isArray(list.data.campaigns));
+  assert.equal((await tz('PUT', '/api/leads/' + made.data.id, { stage: 'פגישה', note: 'נקבעה' })).data.stage, 'פגישה');
+  assert.equal((await tz('POST', '/api/leads/' + made.data.id + '/contacted')).status, 200);
+  assert.equal((await tz('DELETE', '/api/leads/' + made.data.id)).status, 403, 'no deletes');
+  assert.equal((await tz('GET', '/api/state')).status, 403, 'nothing but leads');
+  assert.equal((await tz('GET', '/api/posts')).status, 403);
+  assert.equal((await tz('GET', '/api/settings')).status, 403);
+  assert.ok((await call('GET', '/api/state')).data.leads.some(l => l.id === made.data.id && l.stage === 'פגישה'), 'the team sees the same lead');
+  await call('PUT', '/api/settings', { clear: ['TIZONFIT_KEY'] });
+  assert.equal((await tz('GET', '/api/leads')).status, 401, 'cleared key: refused');
+  await call('DELETE', '/api/leads/' + made.data.id);
+}
+
 const del = await call('DELETE', '/api/posts/' + p.id);
 assert.equal(del.status, 200);
 console.log('all tests passed');

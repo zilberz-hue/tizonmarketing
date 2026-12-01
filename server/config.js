@@ -60,6 +60,9 @@ export const GROUPS = [
       { key: 'AUTO_REPLY', label: 'תגובה אוטומטית לליד חדש', type: 'select', options: yesNo, default: 'off' },
       { key: 'AUTO_REPLY_TEXT', label: 'נוסח התגובה (אופציונלי)', type: 'textarea', placeholder: 'שלום, תודה שפניתם אלינו! נחזור אליכם בהקדם.' }
     ] },
+  { id: 'tizonfit', title: '🔗 TizonFit', desc: 'טאב "לידים" באפליקציית TizonFit מציג את הלידים מכאן ומעדכן אותם (שלב, הערה, תאריך מעקב, ליד חדש). הוא לא יכול למחוק ולא רואה שום דבר אחר.', required: ['TIZONFIT_KEY'],
+    help: 'ב-TizonFit: עוד ← לידים ← חיבור. מעתיקים את המפתח שמופיע שם ומדביקים כאן.',
+    fields: [{ key: 'TIZONFIT_KEY', label: 'מפתח החיבור מ-TizonFit', secret: true, placeholder: 'tzf_…' }] },
   { id: 'general', title: '⚙️ כללי', desc: '', required: [],
     fields: [
       { key: 'MARKETING_MANAGER', label: 'עוזר שיווק אוטומטי (תוכנית וטיוטות בכל יום ראשון, תדריך לידים בכל בוקר)', type: 'select', options: yesNo, default: 'off' },

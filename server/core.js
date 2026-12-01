@@ -436,7 +436,20 @@ export function createApp(store, opts = {}) {
     return (rec?.workspaces?.length ? rec.workspaces : ['main']).filter(id => all.includes(id));
   }
 
+  // TizonFit's "לידים" tab (its server, never a browser): one shared key, set in Settings ← TizonFit. It reads and
+  // updates the main workspace's leads only (see the guard in api()), and cannot delete or reach anything else.
+  async function integrationUser(req) {
+    const given = String(req.headers['x-tizonfit-key'] || '');
+    if (!given) return null;
+    if (limited('tzf:' + clientIp(req), 120, 600e3)) throw httpErr(429, 'יותר מדי בקשות');
+    const S = scoped('main');
+    const key = await runWith({ ws: 'main', overrides: await loadSettings(S, 'main') }, () => env('TIZONFIT_KEY'));
+    if (!key || key.length < 24 || !sameToken(key, given)) throw httpErr(401, 'מפתח החיבור ל-TizonFit שגוי או לא הוגדר');
+    return { email: 'tizonfit', name: 'TizonFit', role: 'editor', integration: true };
+  }
+
   async function sessionUser(req) {
+    if (req.headers['x-tizonfit-key']) return integrationUser(req);
     const m = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '');
     if (!m) return null;
     const s = await store.getSession(sha(m[1]));
@@ -934,6 +947,12 @@ ${events.map(e => `- ${describeEvent(e)}`).join('\n') || '(אין)'}
 
     if (!user) throw httpErr(401, 'נדרשת התחברות');
     if (method !== 'GET' && req.headers['x-requested-with'] !== 'tizon') throw httpErr(403, 'Forbidden');
+    if (user.integration && (parts[0] !== 'leads' || method === 'DELETE')) throw httpErr(403, 'לחיבור של TizonFit יש גישה ללידים בלבד');
+
+    if (parts[0] === 'leads' && !parts[1] && method === 'GET') { // the leads, with the campaigns' names (where each came from)
+      const [leads, campaigns] = await Promise.all([store.list('leads'), store.list('campaigns')]);
+      return send(res, 200, { leads, campaigns: campaigns.map(c => ({ id: c.id, name: c.name })) });
+    }
 
     if (parts[0] === 'logout') {
       await store.delSession(sha(req.headers.authorization.slice(7)));
@@ -1410,19 +1429,19 @@ ${events.map(e => `- ${describeEvent(e)}`).join('\n') || '(אין)'}
     try {
       await ensureAdmin();
       const user = await sessionUser(req); // null for public and login endpoints
-      if (user && Date.now() - (seenAt.get(user.email) || 0) > 60e3) { // presence heartbeat, at most once a minute per person
+      if (user && !user.integration && Date.now() - (seenAt.get(user.email) || 0) > 60e3) { // presence heartbeat, at most once a minute per person
         seenAt.set(user.email, Date.now());
         base.get('presence', user.email).then(pr => base.put('presence', user.email, { ...(pr || {}), at: new Date().toISOString() })).catch(() => {});
       }
       let ws = 'main';
-      if (user) {
+      if (user && !user.integration) {
         const want = String(req.headers['x-workspace'] || 'main');
         if (!(await accessFor(user)).includes(want)) throw httpErr(403, 'אין גישה לסביבת העבודה');
         ws = want;
       }
       const host = req.headers['x-forwarded-host'] || req.headers.host;
       // Only trust the Host of authenticated team members when deriving public image URLs (SITE_URL / Netlify's URL win).
-      if (user && host && /^[\w.:-]+$/.test(host)) lastOrigin = `${req.headers['x-forwarded-proto'] || (/^(localhost|127\.)/.test(host) ? 'http' : 'https')}://${host}`;
+      if (user && !user.integration && host && /^[\w.:-]+$/.test(host)) lastOrigin = `${req.headers['x-forwarded-proto'] || (/^(localhost|127\.)/.test(host) ? 'http' : 'https')}://${host}`;
       const S = scoped(ws);
       await runWith({ ws, overrides: await loadSettings(S, ws) }, () => api(req, res, url, S, user, ws));
     } catch (e) {
