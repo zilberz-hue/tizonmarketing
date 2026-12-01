@@ -820,6 +820,17 @@ assert.ok(!ck.s1 && ck['k1@2026-10-04']);
   assert.equal((await tz('GET', '/api/posts')).status, 403);
   assert.equal((await tz('GET', '/api/settings')).status, 403);
   assert.ok((await call('GET', '/api/state')).data.leads.some(l => l.id === made.data.id && l.stage === 'פגישה'), 'the team sees the same lead');
+  // drafts from TizonFit's marketing helper: added as drafts only, and the key still cannot touch other posts
+  const dr = await tz('POST', '/api/tizonfit/draft', { text: 'טיפ לחורף: כוס מים חמים עם לימון בבוקר. רוצים עוד? כתבו לנו.', channel: 'Instagram', topic: 'טיפ לחורף' });
+  assert.equal(dr.status, 201); assert.equal(dr.data.status, 'טיוטה');
+  const seen = (await call('GET', '/api/state')).data.posts.find(x => x.id === dr.data.id);
+  assert.ok(seen && seen.status === 'טיוטה' && seen.channel === 'Instagram' && seen.pillar === 'מ-TizonFit' && seen.topic === 'טיפ לחורף');
+  assert.equal((await tz('POST', '/api/tizonfit/draft', { text: 'x', channel: 'Nope' })).status, 400, 'empty text refused');
+  assert.equal((await tz('POST', '/api/tizonfit/draft', { text: 'פוסט כלשהו', channel: 'Nope' })).status, 201, 'unknown channel falls back');
+  assert.equal((await tz('PUT', '/api/posts/' + dr.data.id, { status: 'מתוזמן' })).status, 403, 'cannot schedule or edit posts');
+  assert.equal((await tz('DELETE', '/api/posts/' + dr.data.id)).status, 403);
+  assert.equal((await call('POST', '/api/tizonfit/draft', { text: 'פוסט מצוות' })).status, 403, 'a session user does not use this door');
+  for (const x of (await call('GET', '/api/state')).data.posts.filter(x => x.pillar === 'מ-TizonFit')) await call('DELETE', '/api/posts/' + x.id);
   await call('PUT', '/api/settings', { clear: ['TIZONFIT_KEY'] });
   assert.equal((await tz('GET', '/api/leads')).status, 401, 'cleared key: refused');
   await call('DELETE', '/api/leads/' + made.data.id);

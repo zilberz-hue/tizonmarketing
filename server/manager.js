@@ -67,7 +67,7 @@ export function cleanPlan(raw, channels, campaigns) {
 /** One morning message: leads to call today and what waits for approval. Lead details go only to the private chat. */
 export function morningBrief({ leads, posts, today, waLink, appUrl }) {
   const open = l => !['נסגר', 'אבוד'].includes(l.stage);
-  const due = leads.filter(l => open(l) && l.next && l.next <= today);
+  const due = leads.filter(l => open(l) && l.next && l.next <= today).sort((a, b) => a.next.localeCompare(b.next) || String(a.created).localeCompare(String(b.created))); // longest overdue first
   const waiting = leads.filter(l => l.stage === 'חדש' && !due.includes(l) && Date.parse(today + 'T12:00:00Z') - Date.parse(l.created) > 2 * DAY);
   const drafts = posts.filter(p => p.status === 'טיוטה' && p.pillar === MANAGER_TAG).length;
   const blocked = posts.filter(p => p.status === 'ממתין לבדיקה').length;

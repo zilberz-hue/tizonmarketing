@@ -155,6 +155,7 @@ export const LESSONS = {
 
 // Release notes. Newest first. Add an entry (and a lesson if needed) with every shipped change.
 export const RELEASES = [
+  { id: 'r23', date: '2026-12-01', title: 'טיוטות מ-TizonFit', summary: 'פוסטים שנכתבים באפליקציית TizonFit יכולים להגיע ללוח התוכן כטיוטה, עם התגית "מ-TizonFit". הם לא מתפרסמים עד שמאשרים אותם כאן, כמו כל טיוטה. החיבור הוא אותו מפתח של הלידים (הגדרות ← TizonFit).', lessons: [] },
   { id: 'r22', date: '2026-12-01', title: 'הלידים גם ב-TizonFit', summary: 'בהגדרות יש חיבור חדש, TizonFit: מדביקים בו את המפתח מ-TizonFit, ומאז טאב "לידים" שם מציג את אותם לידים ומעדכן אותם (שלב, הערה, מעקב, ליד חדש). מה שמשתנה שם נראה כאן מיד, ולהפך. החיבור לא יכול למחוק ולא רואה קמפיינים, פוסטים או מטופלים.', lessons: ['leads'] },
   { id: 'r21', date: '2026-11-05', title: 'רקעים מצוירים על ידי Claude', summary: 'בסטודיו אפשר לבקש רקע מצויר מ-Claude, בלי מפתח OpenAI. הוא נוצר כציור וקטורי ומשמש כרקע לבאנר או לשקופית.', lessons: ['banner-studio'] },
   { id: 'r20', date: '2026-11-02', title: 'קרוסלות: כמה תמונות בפוסט אחד', summary: 'בסטודיו אפשר ליצור כמה שקופיות, לבנות קרוסלה מהפוסט עם AI או בפיצול הטקסט, ולפרסם אלבום בפייסבוק ובטלגרם. בוובהוק מגיעות כל הכתובות (image_urls).', lessons: ['banner-studio'] },
